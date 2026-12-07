@@ -27,3 +27,5 @@ data/nvdcve_2026.jsonl
 /results/holdout_scored.metrics.json
 /results/test_predictions.csv
 /results/report.json
+/data/NVD_Severity_Pipeline_Manual.txt
+/data/NVD_Severity_Ensemble_Build_Plan.txt

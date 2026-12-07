@@ -1,6 +1,8 @@
+<a id="readme-top"></a>
+
 # 2026 CVE Severity Prediction & Triage Pipeline (`vuln_classification_pipeline`)
 
-An end-to-end machine learning pipeline for predicting Common Vulnerabilities and Exposures (CVE) severity classes (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) from vulnerability descriptions, Common Weakness Enumeration (CWE) identifiers, Common Platform Enumeration (CPE) / affected product counts, reference metadata, and CNA source features—paired with confidence-based triage routing (`AUTO`, `REVIEW: low confidence`, `REVIEW: possible LOW`).
+This repository contains the reference implementation and experimental pipeline for our paper, *"A Feature Driven Data Mining Framework for Software Vulnerability Severity Classification"*. It provides an end-to-end machine learning pipeline for predicting Common Vulnerabilities and Exposures (CVE) severity classes (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) from vulnerability descriptions, Common Weakness Enumeration (CWE) identifiers, Common Platform Enumeration (CPE) / affected product counts, reference metadata, and CNA source features—paired with confidence-based triage routing (`AUTO`, `REVIEW: low confidence`, `REVIEW: possible LOW`).
 
 > **Note on Script Naming:** In the current workspace/repository, the initial ingestion and EDA scripts are named `data_ingest.py` (**Stage 1: Data Ingestion & Hygiene**) and `eda_analysis.py` (**Stage 2: Exploratory Data Analysis**). `build_quarantine_features.py` is a companion utility script that extracts all 30 feature-store fields for quarantined CVE records.
 
@@ -8,23 +10,27 @@ An end-to-end machine learning pipeline for predicting Common Vulnerabilities an
 
 ## Table of Contents
 
-1. [Project Overview & Upstream Data Origin](https://www.google.com/search?q=%231-project-overview--upstream-data-origin)
-2. [Repository Structure & File Definitions](https://www.google.com/search?q=%232-repository-structure--file-definitions)
-3. [Domain & Data Findings (EDA & CVSS v3.1 Structure)](https://www.google.com/search?q=%233-domain--data-findings-eda--cvss-v31-structure)
-4. [Pipeline Architecture & Mathematical Formulation](https://www.google.com/search?q=%234-pipeline-architecture--mathematical-formulation)
-5. [Experiments, Ablations & Evaluation Results](https://www.google.com/search?q=%235-experiments-ablations--evaluation-results)
-6. [Limitations, Leakage Controls & Design Trade-Offs](https://www.google.com/search?q=%236-limitations-leakage-controls--design-trade-offs)
-7. [Requirements, Procedure & Execution Steps](https://www.google.com/search?q=%237-requirements-procedure--execution-steps)
-
+1. [Project Overview](#1-project-overview)
+2. [Requirements](#2-requirements)
+3. [Procedure & Execution Steps](#3-procedure--execution-steps)
+4. [Repository Structure](#4-repository-structure)
+5. [File Definitions](#5-file-definitions)
+6. [Domain & Data Findings](#6-domain--data-findings)
+7. [Pipeline Architecture & Mathematical Formulation](#7-pipeline-architecture--mathematical-formulation)
+8. [Experiments & Evaluation Results](#8-experiments--evaluation-results)
+9. [Design Trade-Offs, Limitations & Future Directions](#9-design-trade-offs-limitations--future-directions)
+10. [References](#references)
+11. [Contributors](#contributors)
+12. [License](#license)
 ---
 
-## 1. Project Overview & Upstream Data Origin
+## 1. Project Overview
 
 ### 1.1 Problem Statement
 
 Security triage teams receive thousands of CVE disclosures across heterogeneous Common Numbering Authorities (CNAs) and vulnerability databases. While official CVSS v3.1 base scores and severity bands map deterministically from eight base metrics once assigned, early or incoming records—or quarantined/unvetted records—benefit from automated severity estimation and calibrated human-in-the-loop review routing.
 
-This project implements a **three-stage ensemble and triage workflow** trained on 2026 NVD records (`2026-01-01` to `2026-10-08`):
+Supporting *"A Feature Driven Data Mining Framework for Software Vulnerability Severity Classification"*, this project implements a **three-stage ensemble and triage workflow** trained on 2026 NVD records (`2026-01-01` to `2026-10-08`):
 
 1. **Stage 0 (Base Models):**
 * **Model A (Text Logistic Regression):** Direct 4-class classification over word (1–2) and character (3–5) TF-IDF features.
@@ -43,9 +49,99 @@ By contrast, the local `feeds/` directory is a sparse clone of the public NVD JS
 
 ---
 
-## 2. Repository Structure & File Definitions
+## 2. Requirements
 
-### 2.1 Directory Layout
+* **Python:** Python 3.x with a virtual environment (`venv`).
+* **Git:** Required for the sparse shallow clone of the NVD JSON mirror (`fkie-cad/nvd-json-data-feeds`); by default this is supplied with the current repository, so this git step can be skipped.
+* **Python Packages:**
+```bash
+pip install pandas numpy scipy scikit-learn joblib
+```
+
+### Prerequisites
+* **Existing Input Dataset:** `data/nvdcve_2026.jsonl` (flattened NVD CVE JSONL derived from NVD CVE site data).
+
+---
+
+## 3. Procedure & Execution Steps
+
+### 3.1 End-to-End Procedure
+
+1. **Ingest & Clean:** Filter `data/nvdcve_2026.jsonl` to produce `data/nvd_clean_feature_store.jsonl` (`11,690` clean rows) and `data/nvd_quarantine_log.jsonl` (`59,574` quarantined rows).
+2. **Build Quarantine Features (Optional / Batch Scoring Prep):** Extract the 30-column feature store schema for quarantined CVEs into `data/nvd_quarantined_features.jsonl`.
+3. **Run EDA:** Audit class counts, anomalies, robust spread metrics, correlations, and duplicate descriptions into `data/nvd_eda_report.json`.
+4. **Extract CVSS v3.1 Vectors:** Sparse-checkout `CVE-2026` from the NVD JSON mirror into `feeds/` (already done for this repository) and extract primary v3.1 vectors and scores into `data/vectors.csv`.
+5. **Evaluate Ensemble Pipeline:** Run `nvd_pipeline.py` to verify the CVSS v3.1 formula, run time-ordered OOF/blend/LOW-check evaluation, and write `results/report.json` and `results/test_predictions.csv`.
+6. **Validate Deployment on Holdout:** Train `model.joblib` with `--holdout` to save `holdout_test.jsonl`, then score `holdout_test.jsonl` to verify holdout accuracy, `AUTO` precision, and `LOW` review behavior.
+7. **Train Final Model & Score Target Batch:** Train `model.joblib` on all labeled records (without `--holdout`) and run `nvd_deploy.py score` on the target JSONL file (such as `data/nvd_quarantined_features.jsonl`), producing the scored CSV and `<out_stem>.metrics.json`.
+
+### 3.2 Sequential Execution Steps
+
+Run all commands from the path where you clone this repository, with a virtual environment activated:
+
+#### Step 1: Clean Feature Store & Quarantine Log (`data_ingest.py`)
+
+```bash
+python data_ingest.py
+```
+
+#### Step 2: Build 30-Feature Quarantined Dataset (`build_quarantine_features.py`)
+
+```bash
+python build_quarantine_features.py
+```
+
+#### Step 3: Run Streaming EDA (`eda_analysis.py`)
+
+```bash
+python eda_analysis.py
+```
+
+#### Step 4: Clone NVD Feed (optional) & Extract Primary CVSS v3.1 Vectors (`extract_vectors.py`)
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/fkie-cad/nvd-json-data-feeds feeds
+git -C feeds sparse-checkout set CVE-2026
+python extract_vectors.py --feeds feeds --features data/nvd_clean_feature_store.jsonl --out data/vectors.csv
+```
+
+#### Step 5: Evaluate Pipeline Architecture (`nvd_pipeline.py`)
+
+```bash
+python nvd_pipeline.py --features data/nvd_clean_feature_store.jsonl --vectors data/vectors.csv --out-dir results
+```
+
+#### Step 6: Train & Score on Held-Out Future Slice (`nvd_deploy.py`)
+
+```bash
+python nvd_deploy.py train --features data/nvd_clean_feature_store.jsonl --vectors data/vectors.csv --model model.joblib --holdout
+python nvd_deploy.py score --model model.joblib --input holdout_test.jsonl --out results/holdout_scored.csv
+```
+
+#### Step 7: Train Final Model on All Labeled Data & Score Batch (`nvd_deploy.py`)
+
+```bash
+python nvd_deploy.py train --features data/nvd_clean_feature_store.jsonl --vectors data/vectors.csv --model model.joblib
+python nvd_deploy.py score --model model.joblib --input data/nvd_quarantined_features.jsonl --out results/scored.csv
+```
+
+
+### 3.3 Key CLI Options (`nvd_deploy.py`)
+
+* `train --features <path> --vectors <path> --model <path>`
+* `--holdout`: Holds out a future slice to `holdout_test.jsonl` instead of fitting on all labeled records.
+* `--test-frac` (default `0.3`) and `--gap` (default `300`): Fraction of records reserved for holdout/test and record gap separating train from test.
+* `--blocks` (default `5`): Number of sequential time blocks for OOF generation.
+* `--low-frac` (default `0.02`): Top fraction of OOF `P(LOW)` used to set `low_threshold`.
+* `--auto-confidence` (default `0.8`): Minimum Stage 1 confidence required for `AUTO` routing (when not flagged as `LOW`).
+* `score --model <path> --input <path.jsonl> --out <path.csv>`: Scores records with required columns (`description_en`, `cwe_primary`, `source_identifier`, and all `P.META` columns); evaluates metrics automatically if `target_severity` is present and writes `<out>.metrics.json` (or `<stem>.metrics.json` if customized).
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+---
+
+
+## 4. Repository Structure
 
 ```text
 vuln_classification_pipeline/
@@ -67,7 +163,9 @@ vuln_classification_pipeline/
 
 *(Runtime execution also produces `data/nvd_clean_feature_store.jsonl`, `data/nvd_quarantine_log.jsonl`, `data/nvd_eda_report.json`, `data/vectors.csv`, `holdout_test.jsonl`, `model.joblib`, and `results/` artifacts such as `report.json`, `test_predictions.csv`, `holdout_scored.csv`, `holdout_scored.metrics.json`, `scored.csv`, and `scored.metrics.json`.)*
 
-### 2.2 Script & Artifact Definitions
+---
+
+## 5. File Definitions
 
 | Component / File | Clean Name / Role | Primary Responsibility | Key Inputs & Outputs |
 | --- | --- | --- | --- |
@@ -78,11 +176,14 @@ vuln_classification_pipeline/
 | `nvd_pipeline.py` | Core Ensemble & Time-Split Evaluator | Implements CVSS v3.1 formula verification, group-aware time splitting (with description deduplication and gap), expanding-block out-of-fold (OOF) generation, Stage 0 models (`A`, `B`, `C`), Stage 1 blend weight optimization + shrinkage, and Stage 2 `LOW` check evaluation. | **In:** `data/nvd_clean_feature_store.jsonl`, `data/vectors.csv`<br><br>**Out:** `results/test_predictions.csv`, `results/report.json` |
 | `nvd_deploy.py` | Training Bundle & Batch Scoring CLI | Provides `train` (with optional `--holdout` writing `holdout_test.jsonl`) to fit final models on all labeled records and serialize `model.joblib`, plus `score` to score JSONL inputs into CSVs with ASCII summary tables and `<stem>.metrics.json` reports. | **In:** feature store + `vectors.csv` (train) or `model.joblib` + `.jsonl` (score)<br><br>**Out:** `model.joblib`, scored `.csv`, `<out_stem>.metrics.json` |
 
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ---
 
-## 3. Domain & Data Findings (EDA & CVSS v3.1 Structure)
+## 6. Domain & Data Findings
 
-### 3.1 Ingestion & Class Imbalance (`N = 11,690`)
+### 6.1 Ingestion & Class Imbalance (`N = 11,690`)
 
 Out of `71,264` total lines in `nvdcve_2026.jsonl`:
 
@@ -97,7 +198,7 @@ Global class counts in `nvd_clean_feature_store.jsonl` (`N = 11,690`):
 * `CRITICAL`: `1,857` (`15.89%`)
 * `LOW`: `200` (`1.71%`)
 
-### 3.2 Anomaly Flags, Heavy Tails, Collinearity & Duplicates
+### 6.2 Anomaly Flags, Heavy Tails, Collinearity & Duplicates
 
 From `eda_analysis.py` / `nvd_eda_report.json`:
 
@@ -106,7 +207,7 @@ From `eda_analysis.py` / `nvd_eda_report.json`:
 * **Strong collinearity:** `desc_char_len` and `desc_word_count` have Spearman rank correlation $\rho = 0.990$ globally (`0.988` in the train fold).
 * **Duplicate descriptions:** Across `11,690` global records, `336` rows share identical English descriptions across `121` clusters (with `20` groups carrying conflicting severity labels; in Pass 2 train fold `N = 9,353`, `228` rows across `84` clusters). Deduplicating across train/test boundaries prevents data leakage and optimistic evaluation.
 
-### 3.3 CVSS v3.1 Metric Geometry & Severity Bands
+### 6.3 CVSS v3.1 Metric Geometry & Severity Bands
 
 CVSS v3.1 base severity is determined by the base score $S \in [0.0, 10.0]$:
 
@@ -120,15 +221,15 @@ Across the eight CVSS v3.1 base metrics—Attack Vector ($\text{AV}$), Attack Co
 
 ---
 
-## 4. Pipeline Architecture & Mathematical Formulation
+## 7. Pipeline Architecture & Mathematical Formulation
 
-### 4.1 Temporal Split & Out-of-Fold (OOF) Protocol
+### 7.1 Temporal Split & Out-of-Fold (OOF) Protocol
 
 Records are ordered chronologically by `published` timestamp. Let $t_{\text{test}}$ mark the start of the held-out test window (default `test_frac = 0.3` after removing descriptions seen in training, separated by a `gap = 300` record buffer so near-simultaneous disclosures do not leak across the boundary).
 
 Within the training frame of size $N_{\text{fit}}$, records are partitioned into $B$ sequential blocks ($B = 5$ by default, indexed $b \in \{0, 1, \dots, B-1\}$). For each target block $i \in \{1, \dots, B-1\}$, base representations and models are fit strictly on earlier blocks $\{0, \dots, i-1\}$ and evaluated out-of-fold on block $i$, yielding stacked feature matrix $X_C$ and OOF probability predictions $P^{(A)}, P^{(B)}, P^{(C)} \in [0, 1]^{N_{\text{oof}} \times 4}$ aligned to class order $\mathcal{C} = (\text{LOW}, \text{MEDIUM}, \text{HIGH}, \text{CRITICAL})$.
 
-### 4.2 Stage 0 Base Models
+### 7.2 Stage 0 Base Models
 
 1. **Model A (Text Logistic Regression):** Logistic regression trained on word (1–2) and character (3–5) TF-IDF features of `description_en`, outputting 4-class probabilities $p^{(A)}_x \in \Delta^3$.
 2. **Model B (CVSS-Metric Route):** Eight per-metric classifiers estimate conditional metric probabilities $\hat{q}_{x,m}(v_m)$ for each metric $m \in \{\text{AV}, \text{AC}, \text{PR}, \text{UI}, \text{S}, \text{C}, \text{I}, \text{A}\}$ and valid state $v_m$. For each of the $K = 2,592$ valid metric vectors $\mathbf{v}_k = (v_{k,1}, \dots, v_{k,8})$, its joint probability under conditional independence across metrics is:
@@ -143,7 +244,7 @@ In particular, the `LOW` probability from the metric route is $p^{(B)}_{x,\text{
 
 3. **Model C (Attribute Stack):** A gradient-boosted tree classifier (`tree_stack`) trained on concatenated base signals $X_C$ (Model A probabilities, metric-route outputs, log1p-transformed structural/CPE/reference counts, text-cue flags, and out-of-fold target-encoded `cwe_primary` and `source_identifier` profiles plus neighbor features).
 
-### 4.3 Stage 1 Blend Weight Optimization & Shrinkage
+### 7.3 Stage 1 Blend Weight Optimization & Shrinkage
 
 Non-negative simplex weights $\mathbf{w}^* = (w_A^*, w_B^*, w_C^*)$ with $w_m^* \ge 0$ and $\sum_{m} w_m^* = 1$ are selected on a grid over OOF blocks `first_w` through $B-1$ (default blocks 3 and 4) by minimizing multi-class log-loss:
 
@@ -165,7 +266,7 @@ The Stage 1 prediction and confidence are:
 
 $$\hat{y}^{(1)}_x = \arg\max_{c \in \{\text{MEDIUM}, \text{HIGH}, \text{CRITICAL}\}} p^{(3)}_{x,c}, \qquad \text{conf}(x) = \max_{c \in \{\text{MEDIUM}, \text{HIGH}, \text{CRITICAL}\}} p^{(3)}_{x,c}$$
 
-### 4.4 Stage 2 `LOW` Check & Triage Decision Policy
+### 7.4 Stage 2 `LOW` Check & Triage Decision Policy
 
 A fixed threshold $\tau_{\text{low}}$ is set at the $(1 - \alpha_{\text{low}})$ quantile of OOF metric-route `LOW` probabilities (default `low_frac` $\alpha_{\text{low}} = 0.02$, giving $\tau_{\text{low}} = 0.0865$ in the `--holdout` run and $\tau_{\text{low}} = 0.1075$ in the full 11,680-record training run):
 
@@ -179,16 +280,19 @@ $$\text{action}(x) = \begin{cases} \text{REVIEW: possible LOW}, & \text{if } \te
 
 where $\tau_{\text{auto}}$ defaults to `0.8` (`--auto-confidence`).
 
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+
 ---
 
-## 5. Experiments, Ablations & Evaluation Results
+## 8. Experiments & Evaluation Results
 
-### 5.1 Vector Extraction & CVSS Formula Verification
+### 8.1 Vector Extraction & CVSS Formula Verification
 
 * Running `extract_vectors.py` against `feeds/` for `11,690` feature-store rows matched `11,680` records with a primary CVSS v3.1 vector (`10` records lacked a primary v3.1 vector) and achieved `0.9990` agreement with `audit_base_score`.
 * `nvd_pipeline.py` and `nvd_deploy.py` verified exact reproduction (`1.0000` on `3,000` sampled rows) of NVD base scores using the CVSS v3.1 formula.
 
-### 5.2 Time-Split Pipeline Evaluation (`nvd_pipeline.py` / `results/report.json`)
+### 8.2 Time-Split Pipeline Evaluation (`nvd_pipeline.py` / `results/report.json`)
 
 Evaluated on `n_train = 7,875` and `n_test = 3,178` (after removing duplicate descriptions and applying the gap), with log-loss-optimal weights `(0.1, 0.5, 0.4)` shrunk to `weights_ABC = [0.17, 0.45, 0.38]`:
 
@@ -209,7 +313,7 @@ Selective confidence coverage on the time-split test set (`results/report.json`)
 * $\text{conf} \ge 0.8$: covers `0.162` of records, accuracy `0.938`
 * $\text{conf} \ge 0.9$: covers `0.083` of records, accuracy `0.970`
 
-### 5.3 Held-Out Deployment Check (`holdout_scored.metrics.json`, `N = 3,178`)
+### 8.3 Held-Out Deployment Check (`holdout_scored.metrics.json`, `N = 3,178`)
 
 Training `model.joblib` with `--holdout` (`7,875` fit records, `3,178` held-out in `holdout_test.jsonl`, `weights_ABC = [0.17, 0.45, 0.38]`, `low_threshold = 0.0865`) and scoring `holdout_test.jsonl`:
 
@@ -223,7 +327,7 @@ Training `model.joblib` with `--holdout` (`7,875` fit records, `3,178` held-out 
 
 
 
-### 5.4 Full Training & Quarantined Batch Scoring (`scored.metrics.json`, `N = 59,574`)
+### 8.4 Full Training & Quarantined Batch Scoring (`scored.metrics.json`, `N = 59,574`)
 
 Fitting `model.joblib` on all `11,680` labeled records (`weights_ABC = [0.17, 0.59, 0.24]`, `low_threshold = 0.1075`) and scoring `data/nvd_quarantined_features.jsonl` (`59,574` records; `56,136` with valid labels):
 
@@ -239,114 +343,60 @@ Fitting `model.joblib` on all `11,680` labeled records (`weights_ABC = [0.17, 0.
 
 The drop from `0.9291` (`AUTO` 3-class accuracy on held-out 2026 records) to `0.6450` on the `59,574` quarantined records illustrates distribution/regime shift when scoring records previously excluded for lacking primary CVSS v3.1 vectors or rejected status, where `LOW` recall is especially low (`0.0483`) and `CRITICAL` predictions are over-issued (`10,419` predicted vs. `6,928` actual).
 
-### 5.5 Explored & Deferred / Rejected Ideas
-
-* **Deferred / Rejected:** Topological Mapper density features (deferred in favor of simpler neighbor/distance features), association rules (useful as explanations—e.g., `CWE-416` `HIGH` patterns—not standalone classifiers), anomaly/outlier detectors for `LOW` (AUC `0.37`–`0.59`, since `LOW` sits inside `MEDIUM` rather than as an outer anomaly), bag-boosting for `LOW`/`CRITICAL` (no ranking gain), and continuous score regression followed by thresholding (`0.369` macro-F1 vs. `0.399` direct classification).
-* **Planned Improvements:** Stronger joint/tree models for impact metrics (`C`, `I`, `A`) and `PR`, routing low-confidence `HIGH` predictions with weak impact cues into `LOW` review, and evaluating multi-year history (`2002`–`2025`) with time-decay weighting.
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ---
 
-## 6. Limitations, Leakage Controls & Design Trade-Offs
+## 9. Design Trade-Offs, Limitations & Future Directions
+
+### 9.1 Trade-Offs, Limitations & Rejected Alternatives
 
 * **Strict Leakage Prevention:** `audit_base_score` (100% deterministic mapping to severity band) and `audit_cna_disagreement` are excluded from model feature matrices $X$ and used solely for audit/verification. Vector fields are used exclusively as training labels. All encoders, scalers, CWE/source profiles, and blend weights are fit on training splits/blocks only.
 * **Short Temporal Window:** The dataset covers 10 months of 2026 (`2026-01-01` to `2026-10-08`), so temporal drift claims are bounded to this window.
 * **`LOW` Class Scarcity:** With only `200` `LOW` examples globally (`1.71%`) and `76` in the time-split test set, `LOW` precision/recall estimates have wide variance and are designed as an analyst review flag (`REVIEW: possible LOW`) rather than an autonomous class label.
+* **Explored, Deferred & Rejected Ideas:** Topological Mapper density features were deferred in favor of simpler neighbor/distance features; association rules (such as `CWE-416` `HIGH` patterns) were kept for explanation rather than classification; anomaly/outlier detectors for `LOW` were rejected (AUC `0.37`–`0.59`, as `LOW` sits inside `MEDIUM` rather than as an outer anomaly); bag-boosting for `LOW`/`CRITICAL` showed no ranking gain; and continuous score regression followed by thresholding was rejected (`0.369` macro-F1 vs. `0.399` direct classification).
 * **Pickle Trust Warning:** `model.joblib` is serialized via `joblib` (pickle). Load only bundles created in a trusted environment.
+
+### 9.2 Planned Improvements & Future Directions
+
+* **Stronger Metric Models:** Build joint or higher-capacity tree models for impact metrics (`C`, `I`, `A`) and privileges required (`PR`) rather than relying solely on independent classifiers.
+* **Targeted `LOW` Leakage Reduction:** Route low-confidence `HIGH` predictions that lack strong impact cues into `LOW` review to reduce `LOW` records leaking into `HIGH` at Stage 1.
+* **Multi-Year Data & Time Decay:** Evaluate expanding beyond 2026 into earlier NVD history (`2002`–`2025`) with time-decay sample weighting or bounded lookback windows to balance `LOW` sample count against historical drift.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ---
 
-## 7. Requirements, Procedure & Execution Steps
+## References
 
-### 7.1 System & Python Requirements
+-  Manjunatha A, K. Kota, A. S. Babu, and S. V. Sree Vivek, “CVE Severity Prediction From Vulnerability Description - A Deep Learning Approach,” *Procedia Computer Science*, vol. 235, pp. 3105–3117, 2024.
+- T. H. M. Le, B. Sabir, and M. A. Babar, "Automated software vulnerability assessment with concept drift," in *Proc. 16th Int. Conf. Mining Software Repositories (MSR)*, Montreal, QC, Canada, May 2019, pp. 371–382.
+- National Institute of Standards and Technology, “National Vulnerability Database: Vulnerability API”, https://nvd.nist.gov/developers/vulnerabilities.
+- FIRST, “Common Vulnerability Scoring System v3.1,” https://www.first.org/cvss/v3.1/specification-document. 
+- National Institute of Standards and Technology, “National Vulnerability Database”, https://nvd.nist.gov/
+- The MITRE Corp., "Common Weakness Enumeration (CWE)," 2026, https://cwe.mitre.org/
 
-* **Python:** Python 3.x with a virtual environment (`venv`).
-* **Git:** Required for the sparse shallow clone of the NVD JSON mirror (`fkie-cad/nvd-json-data-feeds`); by default this is supplied with the current repository, so this git step can be skipped.
-* **Python Packages:**
-```bash
-pip install pandas numpy scipy scikit-learn joblib
+---
 
-```
+## Contributors  
 
+<p align="left">
+  <a href="https://github.com/Harbinger7-7" title="Anand Raj">
+    <img src="https://wsrv.nl/?url=github.com/Harbinger7-7.png&w=60&h=60&fit=cover&mask=circle" width="60" height="60" alt="Collaborator 1" />
+  </a>
+  <a href="https://github.com/mfarhanz" title="Farhan Zia">
+    <img src="https://wsrv.nl/?url=github.com/mfarhanz.png&w=60&h=60&fit=cover&mask=circle" width="60" height="60" alt="Collaborator 2" />
+  </a>
+  <a href="https://github.com/albottt" title="Albin John Johny">
+    <img src="https://wsrv.nl/?url=github.com/albottt.png&w=60&h=60&fit=cover&mask=circle" width="60" height="60" alt="Collaborator 3" />
+  </a>
+  <a href="https://github.com/EDBOZY" title="Ben Tom Abey">
+    <img src="https://wsrv.nl/?url=github.com/EDBOZY.png&w=60&h=60&fit=cover&mask=circle" width="60" height="60" alt="Collaborator 3" />
+  </a>
+</p>
 
-* **Pre-existing Input:** `data/nvdcve_2026.jsonl` (flattened NVD CVE JSONL derived from NVD CVE site data).
+---
 
-### 7.2 End-to-End Procedure
+## License
 
-1. **Ingest & Clean:** Filter `data/nvdcve_2026.jsonl` to produce `data/nvd_clean_feature_store.jsonl` (`11,690` clean rows) and `data/nvd_quarantine_log.jsonl` (`59,574` quarantined rows).
-2. **Build Quarantine Features (Optional / Batch Scoring Prep):** Extract the 30-column feature store schema for quarantined CVEs into `data/nvd_quarantined_features.jsonl`.
-3. **Run EDA:** Audit class counts, anomalies, robust spread metrics, correlations, and duplicate descriptions into `data/nvd_eda_report.json`.
-4. **Extract CVSS v3.1 Vectors:** Sparse-checkout `CVE-2026` from the NVD JSON mirror into `feeds/` (already done for this repository) and extract primary v3.1 vectors and scores into `data/vectors.csv`.
-5. **Evaluate Ensemble Pipeline:** Run `nvd_pipeline.py` to verify the CVSS v3.1 formula, run time-ordered OOF/blend/LOW-check evaluation, and write `results/report.json` and `results/test_predictions.csv`.
-6. **Validate Deployment on Holdout:** Train `model.joblib` with `--holdout` to save `holdout_test.jsonl`, then score `holdout_test.jsonl` to verify holdout accuracy, `AUTO` precision, and `LOW` review behavior.
-7. **Train Final Model & Score Target Batch:** Train `model.joblib` on all labeled records (without `--holdout`) and run `nvd_deploy.py score` on the target JSONL file (such as `data/nvd_quarantined_features.jsonl`), producing the scored CSV and `<out_stem>.metrics.json`.
-
-### 7.3 Sequential Execution Steps
-
-Run all commands from the path where you clone this repository, with a virtual environment activated:
-
-#### Step 1: Clean Feature Store & Quarantine Log (`data_ingest.py`)
-
-```bash
-python data_ingest.py
-
-```
-
-#### Step 2: Build 30-Feature Quarantined Dataset (`build_quarantine_features.py`)
-
-```bash
-python build_quarantine_features.py
-
-```
-
-#### Step 3: Run Streaming EDA (`eda_analysis.py`)
-
-```bash
-python eda_analysis.py
-
-```
-
-#### Step 4: Clone NVD Feed (optional) & Extract Primary CVSS v3.1 Vectors (`extract_vectors.py`)
-
-```bash
-git clone --depth 1 --filter=blob:none --sparse https://github.com/fkie-cad/nvd-json-data-feeds feeds
-git -C feeds sparse-checkout set CVE-2026
-python extract_vectors.py --feeds feeds --features data/nvd_clean_feature_store.jsonl --out data/vectors.csv
-
-```
-
-#### Step 5: Evaluate Pipeline Architecture (`nvd_pipeline.py`)
-
-```bash
-python nvd_pipeline.py --features data/nvd_clean_feature_store.jsonl --vectors data/vectors.csv --out-dir results
-
-```
-
-#### Step 6: Train & Score on Held-Out Future Slice (`nvd_deploy.py`)
-
-```bash
-python nvd_deploy.py train --features data/nvd_clean_feature_store.jsonl --vectors data/vectors.csv --model model.joblib --holdout
-python nvd_deploy.py score --model model.joblib --input holdout_test.jsonl --out results/holdout_scored.csv
-
-```
-
-#### Step 7: Train Final Model on All Labeled Data & Score Batch (`nvd_deploy.py`)
-
-```bash
-python nvd_deploy.py train --features data/nvd_clean_feature_store.jsonl --vectors data/vectors.csv --model model.joblib
-python nvd_deploy.py score --model model.joblib --input data/nvd_quarantined_features.jsonl --out results/scored.csv
-
-```
-
-*(Note: In `nvd_deploy.py`, if you prefer extracting `<out_stem>` rather than appending `.metrics.json` to `a.out`, use `Path(a.out).stem` when constructing `metrics_path`.)*
-
-### 7.4 Key CLI Options (`nvd_deploy.py`)
-
-* `train --features <path> --vectors <path> --model <path>`
-* `--holdout`: Holds out a future slice to `holdout_test.jsonl` instead of fitting on all labeled records.
-* `--test-frac` (default `0.3`) and `--gap` (default `300`): Fraction of records reserved for holdout/test and record gap separating train from test.
-* `--blocks` (default `5`): Number of sequential time blocks for OOF generation.
-* `--low-frac` (default `0.02`): Top fraction of OOF `P(LOW)` used to set `low_threshold`.
-* `--auto-confidence` (default `0.8`): Minimum Stage 1 confidence required for `AUTO` routing (when not flagged as `LOW`).
-
-
-* `score --model <path> --input <path.jsonl> --out <path.csv>`: Scores records with required columns (`description_en`, `cwe_primary`, `source_identifier`, and all `P.META` columns); evaluates metrics automatically if `target_severity` is present and writes `<out>.metrics.json` (or `<stem>.metrics.json` if customized).
+MIT

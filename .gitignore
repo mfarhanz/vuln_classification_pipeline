@@ -1,2 +1,10 @@
 data/quarantined_features.jsonl
 data/nvdcve_2026.jsonl
+/data/holdout_test.jsonl
+/data/nvd_quarantined_features.jsonl
+/data/vectors.csv
+/model.joblib
+/results/holdout_scored.csv
+/results/holdout_scored.metrics.json
+/results/test_predictions.csv
+/results/report.json

@@ -1,0 +1,187 @@
+{
+  "date_min": "2026-01-01",
+  "date_max": "2026-10-08",
+  "train_cutoff": "2026-07-14",
+  "test_start": "2026-09-12",
+  "buffer_days": 60,
+  "buffer_dropped": 1879,
+  "test_holdout_n": 458,
+  "pass_1_global": {
+    "n_rows": 11690,
+    "classes": {
+      "CRITICAL": 1857,
+      "HIGH": 4319,
+      "MEDIUM": 5314,
+      "LOW": 200
+    },
+    "flags": {
+      "cna_disagreed": 3126,
+      "missing_cwe": 714,
+      "short_desc": 23
+    },
+    "robust_stats": {
+      "desc_char_len": {
+        "median": 424.0,
+        "IQR": 377.0,
+        "MAD": 178.0,
+        "max": 3970,
+        "out_IQR": 721,
+        "out_modZ": 568
+      },
+      "desc_word_count": {
+        "median": 61.0,
+        "IQR": 53.0,
+        "MAD": 25.0,
+        "max": 608,
+        "out_IQR": 701,
+        "out_modZ": 530
+      },
+      "num_vulnerable_cpe": {
+        "median": 1.0,
+        "IQR": 2.0,
+        "MAD": 0.0,
+        "max": 423,
+        "out_IQR": 1907,
+        "out_modZ": 2342
+      },
+      "num_affected_vendors": {
+        "median": 1.0,
+        "IQR": 1.0,
+        "MAD": 0.0,
+        "max": 7,
+        "out_IQR": 22,
+        "out_modZ": 3
+      },
+      "num_affected_products": {
+        "median": 2.0,
+        "IQR": 1.0,
+        "MAD": 1.0,
+        "max": 176,
+        "out_IQR": 1198,
+        "out_modZ": 589
+      },
+      "num_cwes": {
+        "median": 1.0,
+        "IQR": 0.0,
+        "MAD": 0.0,
+        "max": 9,
+        "out_IQR": 2128,
+        "out_modZ": 10
+      },
+      "num_references": {
+        "median": 2.0,
+        "IQR": 3.0,
+        "MAD": 1.0,
+        "max": 143,
+        "out_IQR": 442,
+        "out_modZ": 975
+      },
+      "num_ref_sources": {
+        "median": 1.0,
+        "IQR": 0.0,
+        "MAD": 0.0,
+        "max": 4,
+        "out_IQR": 1805,
+        "out_modZ": 0
+      }
+    },
+    "high_corr_pairs": [
+      [
+        "desc_char_len",
+        "desc_word_count",
+        0.99
+      ]
+    ],
+    "duplicate_desc_rows": 336,
+    "duplicate_desc_clusters": 121
+  },
+  "pass_2_train_only": {
+    "n_rows": 9353,
+    "classes": {
+      "CRITICAL": 1545,
+      "HIGH": 3386,
+      "MEDIUM": 4281,
+      "LOW": 141
+    },
+    "flags": {
+      "cna_disagreed": 2562,
+      "missing_cwe": 620,
+      "short_desc": 20
+    },
+    "robust_stats": {
+      "desc_char_len": {
+        "median": 434,
+        "IQR": 359.0,
+        "MAD": 168,
+        "max": 3970,
+        "out_IQR": 636,
+        "out_modZ": 506
+      },
+      "desc_word_count": {
+        "median": 63,
+        "IQR": 51.0,
+        "MAD": 24,
+        "max": 608,
+        "out_IQR": 596,
+        "out_modZ": 452
+      },
+      "num_vulnerable_cpe": {
+        "median": 1,
+        "IQR": 1.0,
+        "MAD": 0,
+        "max": 423,
+        "out_IQR": 2004,
+        "out_modZ": 1802
+      },
+      "num_affected_vendors": {
+        "median": 1,
+        "IQR": 1.0,
+        "MAD": 0,
+        "max": 7,
+        "out_IQR": 19,
+        "out_modZ": 3
+      },
+      "num_affected_products": {
+        "median": 2,
+        "IQR": 1.0,
+        "MAD": 1,
+        "max": 151,
+        "out_IQR": 939,
+        "out_modZ": 471
+      },
+      "num_cwes": {
+        "median": 1,
+        "IQR": 0.0,
+        "MAD": 0,
+        "max": 9,
+        "out_IQR": 1927,
+        "out_modZ": 10
+      },
+      "num_references": {
+        "median": 3,
+        "IQR": 4.0,
+        "MAD": 2,
+        "max": 143,
+        "out_IQR": 203,
+        "out_modZ": 175
+      },
+      "num_ref_sources": {
+        "median": 1,
+        "IQR": 0.0,
+        "MAD": 0,
+        "max": 4,
+        "out_IQR": 1548,
+        "out_modZ": 0
+      }
+    },
+    "high_corr_pairs": [
+      [
+        "desc_char_len",
+        "desc_word_count",
+        0.988
+      ]
+    ],
+    "duplicate_desc_rows": 228,
+    "duplicate_desc_clusters": 84
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "scored_records": 59574,
+  "output_csv": "results/scored.csv",
+  "action_counts": {
+    "REVIEW: low confidence": 45519,
+    "AUTO": 13472,
+    "REVIEW: possible LOW": 583
+  },
+  "labeled_eval": {
+    "n_valid": 56136,
+    "overall": {
+      "acc_4class": 0.5206,
+      "macro_f1_4class": 0.3981,
+      "acc_3class": 0.5511,
+      "macro_f1_3class": 0.5206,
+      "auto_share": 0.2049,
+      "auto_acc_3class": 0.645,
+      "low_flagged": 577,
+      "low_precision": 0.1958,
+      "low_recall": 0.0483,
+      "low_support": 2339
+    },
+    "per_class_4class": {
+      "LOW": {
+        "support": 2339,
+        "pred_count": 577,
+        "precision": 0.1958,
+        "recall": 0.0483,
+        "f1": 0.0775
+      },
+      "MEDIUM": {
+        "support": 21887,
+        "pred_count": 18980,
+        "precision": 0.588,
+        "recall": 0.5099,
+        "f1": 0.5462
+      },
+      "HIGH": {
+        "support": 24982,
+        "pred_count": 26160,
+        "precision": 0.5525,
+        "recall": 0.5786,
+        "f1": 0.5652
+      },
+      "CRITICAL": {
+        "support": 6928,
+        "pred_count": 10419,
+        "precision": 0.3357,
+        "recall": 0.5049,
+        "f1": 0.4033
+      }
+    },
+    "per_class_3class": {
+      "MEDIUM": {
+        "support": 24226,
+        "pred_count": 19556,
+        "precision": 0.664,
+        "recall": 0.536,
+        "f1": 0.5932
+      },
+      "HIGH": {
+        "support": 24982,
+        "pred_count": 26161,
+        "precision": 0.5525,
+        "recall": 0.5786,
+        "f1": 0.5652
+      },
+      "CRITICAL": {
+        "support": 6928,
+        "pred_count": 10419,
+        "precision": 0.3357,
+        "recall": 0.5049,
+        "f1": 0.4033
+      }
+    }
+  }
+}

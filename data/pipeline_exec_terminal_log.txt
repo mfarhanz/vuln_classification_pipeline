@@ -1,0 +1,220 @@
+(venv) C:\Random\RandomPython_venvs\Test\nvd_triage_pipeline\strategy2>python step-1.py
+ERR_NO_PRIMARY_V31          : 58,581
+ERR_STATUS_REJECTED         : 993
+class_CRITICAL              : 1,857
+class_HIGH                  : 4,319
+class_LOW                   : 200
+class_MEDIUM                : 5,314
+total_lines                 : 71,264
+valid_clean                 : 11,690
+
+(venv) C:\Random\RandomPython_venvs\Test\nvd_triage_pipeline\strategy2>python build_quarantine_features.py
+Quarantined CVE IDs: 59574 | Written: 59574 -> data\nvd_quarantined_features.jsonl
+
+(venv) C:\Random\RandomPython_venvs\Test\nvd_triage_pipeline\strategy2>python step-2_eda.py
+Date Span    : 2026-01-01 -> 2026-10-08
+Train Cutoff : 2026-07-14 | Buffer (60d): 1,879 dropped | Test Start: 2026-09-12 (N = 458)
+
+==============================================================
+PASS 1: GLOBAL AUDIT (N = 11,690)
+==============================================================
+
+[1] Target Class Distribution:
+  LOW       :     200 ( 1.71%)
+  MEDIUM    :   5,314 (45.46%)
+  HIGH      :   4,319 (36.95%)
+  CRITICAL  :   1,857 (15.89%)
+
+[2] Missingness & Anomaly Flags:
+  missing_cwe     :     714 ( 6.11%)
+  empty_cfg       :       0 ( 0.00%)
+  short_desc      :      23 ( 0.20%)
+  cna_disagreed   :   3,126 (26.74%)
+
+[3] Non-Parametric Profile (Median, IQR, MAD, Outliers):
+  Feature                   Med    IQR    MAD     Max  Out_IQR   Out_Z
+  desc_char_len           424.0  377.0  178.0    3970      721     568
+  desc_word_count          61.0   53.0   25.0     608      701     530
+  num_vulnerable_cpe        1.0    2.0    0.0     423    1,907   2,342
+  num_affected_vendors      1.0    1.0    0.0       7       22       3
+  num_affected_products     2.0    1.0    1.0     176    1,198     589
+  num_cwes                  1.0    0.0    0.0       9    2,128      10
+  num_references            2.0    3.0    1.0     143      442     975
+  num_ref_sources           1.0    0.0    0.0       4    1,805       0
+
+[4] Redundancy & Duplicate Descriptions:
+  High Spearman (>0.85) : [('desc_char_len', 'desc_word_count', 0.99)]
+  Duplicate Desc Rows   : 336 across 121 clusters
+
+==============================================================
+PASS 2: TRAIN-ONLY FOLD (N = 9,353)
+==============================================================
+
+[1] Target Class Distribution:
+  LOW       :     141 ( 1.51%)
+  MEDIUM    :   4,281 (45.77%)
+  HIGH      :   3,386 (36.20%)
+  CRITICAL  :   1,545 (16.52%)
+
+[2] Missingness & Anomaly Flags:
+  missing_cwe     :     620 ( 6.63%)
+  empty_cfg       :       0 ( 0.00%)
+  short_desc      :      20 ( 0.21%)
+  cna_disagreed   :   2,562 (27.39%)
+
+[3] Non-Parametric Profile (Median, IQR, MAD, Outliers):
+  Feature                   Med    IQR    MAD     Max  Out_IQR   Out_Z
+  desc_char_len           434.0  359.0  168.0    3970      636     506
+  desc_word_count          63.0   51.0   24.0     608      596     452
+  num_vulnerable_cpe        1.0    1.0    0.0     423    2,004   1,802
+  num_affected_vendors      1.0    1.0    0.0       7       19       3
+  num_affected_products     2.0    1.0    1.0     151      939     471
+  num_cwes                  1.0    0.0    0.0       9    1,927      10
+  num_references            3.0    4.0    2.0     143      203     175
+  num_ref_sources           1.0    0.0    0.0       4    1,548       0
+
+[4] Redundancy & Duplicate Descriptions:
+  High Spearman (>0.85) : [('desc_char_len', 'desc_word_count', 0.988)]
+  Duplicate Desc Rows   : 228 across 84 clusters
+
+Saved -> data\nvd_eda_report.json
+
+(venv) C:\Random\RandomPython_venvs\Test\nvd_triage_pipeline\strategy2>python extract_vectors.py --feeds feeds --features data/nvd_clean_feature_store.jsonl --out data/vectors.csv
+files missing: 0 | rows: 11690 | with primary v3.1 vector: 11680 | score == audit_base_score: 0.9990
+
+(venv) C:\Random\RandomPython_venvs\Test\nvd_triage_pipeline\strategy2>python nvd_pipeline.py --features data/nvd_clean_feature_store.jsonl --vectors data/vectors.csv --out-dir results
+[check] CVSS 3.1 formula reproduces NVD score on 3000 rows: 1.0000
+[split] train 7875 | test 3178 (after removing duplicate descriptions)
+[oof] block 1 done
+[oof] block 2 done
+[oof] block 3 done
+[oof] block 4 done
+[fit] test-side features done
+[blend] log-loss-optimal weights A/B/C = (0.1, 0.5, 0.4) -> shrunk [0.17 0.45 0.38]
+[result] A text LR (4-class)                    acc 0.576  macro-F1 0.419  recall {'LOW': 0.03, 'MEDIUM': 0.61, 'HIGH': 0.62, 'CRITICAL': 0.42}
+[result] B metric route (4-class)               acc 0.622  macro-F1 0.453  recall {'LOW': 0.0, 'MEDIUM': 0.6, 'HIGH': 0.72, 'CRITICAL': 0.52}
+[result] C stack (4-class)                      acc 0.524  macro-F1 0.426  recall {'LOW': 0.25, 'MEDIUM': 0.49, 'HIGH': 0.54, 'CRITICAL': 0.64}
+[result] blend (4-class, no LOW check)          acc 0.620  macro-F1 0.452  recall {'LOW': 0.0, 'MEDIUM': 0.6, 'HIGH': 0.7, 'CRITICAL': 0.56}
+[result] stage 1 (3-class)                      acc 0.646  macro-F1 0.614  recall {'MEDIUM': 0.68, 'HIGH': 0.64, 'CRITICAL': 0.55}
+[result] pipeline (LOW check top 2%)            acc 0.623  macro-F1 0.497  recall {'LOW': 0.16, 'MEDIUM': 0.65, 'HIGH': 0.64, 'CRITICAL': 0.55}
+[result] LOW check flagged 64 records | LOW precision 0.188 | LOW test records 76
+[coverage] confidence >= 0.5: covers 0.65 of records, accuracy 0.722
+[coverage] confidence >= 0.6: covers 0.42 of records, accuracy 0.816
+[coverage] confidence >= 0.7: covers 0.28 of records, accuracy 0.884
+[coverage] confidence >= 0.8: covers 0.16 of records, accuracy 0.938
+[coverage] confidence >= 0.9: covers 0.08 of records, accuracy 0.970
+[done] wrote results/test_predictions.csv and report.json
+
+(venv) C:\Random\RandomPython_venvs\Test\nvd_triage_pipeline\strategy2>python nvd_deploy.py train --features data/nvd_clean_feature_store.jsonl --vectors data/vectors.csv --model model.joblib --holdout
+[check] CVSS 3.1 formula reproduces NVD score on 3000 rows: 1.0000
+[train] holdout mode: fitting on 7875 records, 3178 kept aside in holdout_test.jsonl
+[train] out-of-fold block 1 done
+[train] out-of-fold block 2 done
+[train] out-of-fold block 3 done
+[train] out-of-fold block 4 done
+[train] blend weights A/B/C = [0.17 0.45 0.38]
+[train] fitting final models ...
+[train] saved model.joblib | LOW threshold on P(LOW) = 0.0865
+
+(venv) C:\Random\RandomPython_venvs\Test\nvd_triage_pipeline\strategy2>python nvd_deploy.py score --model model.joblib --input data/holdout_test.jsonl --out results/holdout_scored.csv
+[score] 3178 records -> results/holdout_scored.csv
++------------------------+-------+-------+
+| Action                 | Count | Share |
++------------------------+-------+-------+
+| REVIEW: low confidence | 2518  | 79.2% |
+| AUTO                   | 578   | 18.2% |
+| REVIEW: possible LOW   | 82    | 2.6%  |
++------------------------+-------+-------+
+
+[eval] Overall Summary (labelled subset)
++-------------------------+----------------+
+| Metric                  | Value          |
++-------------------------+----------------+
+| Labeled rows evaluated  | 3178 / 3178    |
+| 4-class accuracy        | 0.619          |
+| 4-class macro-F1        | 0.491          |
+| 3-class accuracy        | 0.646          |
+| 3-class macro-F1        | 0.614          |
+| AUTO share              | 18.2%          |
+| AUTO accuracy (3-class) | 0.929          |
+| LOW flagged             | 82             |
+| LOW precision           | 0.146          |
+| LOW recall              | 0.158 (76 LOW) |
++-------------------------+----------------+
+
+[eval] 4-Class Breakdown (predicted_class vs target_severity)
++----------+---------+------------+-----------+--------+-------+
+| Class    | Support | Pred Count | Precision | Recall | F1    |
++----------+---------+------------+-----------+--------+-------+
+| LOW      | 76      | 82         | 0.146     | 0.158  | 0.152 |
+| MEDIUM   | 1394    | 1237       | 0.726     | 0.644  | 0.683 |
+| HIGH     | 1278    | 1342       | 0.611     | 0.642  | 0.626 |
+| CRITICAL | 430     | 517        | 0.460     | 0.553  | 0.503 |
++----------+---------+------------+-----------+--------+-------+
+
+[eval] Stage-1 3-Class Breakdown (LOW merged into MEDIUM)
++----------+---------+------------+-----------+--------+-------+
+| Class    | Support | Pred Count | Precision | Recall | F1    |
++----------+---------+------------+-----------+--------+-------+
+| MEDIUM   | 1470    | 1319       | 0.754     | 0.677  | 0.714 |
+| HIGH     | 1278    | 1342       | 0.611     | 0.642  | 0.626 |
+| CRITICAL | 430     | 517        | 0.460     | 0.553  | 0.503 |
++----------+---------+------------+-----------+--------+-------+
+[eval] wrote metrics -> results\holdout_scored.metrics.json
+
+(venv) C:\Random\RandomPython_venvs\Test\nvd_triage_pipeline\strategy2>python nvd_deploy.py train --features data/nvd_clean_feature_store.jsonl --vectors data/vectors.csv --model model.joblib
+[check] CVSS 3.1 formula reproduces NVD score on 3000 rows: 1.0000
+[train] fitting on all 11680 labelled records
+[train] out-of-fold block 1 done
+[train] out-of-fold block 2 done
+[train] out-of-fold block 3 done
+[train] out-of-fold block 4 done
+[train] blend weights A/B/C = [0.17 0.59 0.24]
+[train] fitting final models ...
+[train] saved model.joblib | LOW threshold on P(LOW) = 0.1075
+
+(venv) C:\Random\RandomPython_venvs\Test\nvd_triage_pipeline\strategy2>python nvd_deploy.py score --model model.joblib --input data/nvd_quarantined_features.jsonl --out results/scored.csv
+[score] 59574 records -> results/scored.csv
++------------------------+-------+-------+
+| Action                 | Count | Share |
++------------------------+-------+-------+
+| REVIEW: low confidence | 45519 | 76.4% |
+| AUTO                   | 13472 | 22.6% |
+| REVIEW: possible LOW   | 583   | 1.0%  |
++------------------------+-------+-------+
+
+[eval] Overall Summary (labelled subset)
++-------------------------+------------------+
+| Metric                  | Value            |
++-------------------------+------------------+
+| Labeled rows evaluated  | 56136 / 59574    |
+| 4-class accuracy        | 0.521            |
+| 4-class macro-F1        | 0.398            |
+| 3-class accuracy        | 0.551            |
+| 3-class macro-F1        | 0.521            |
+| AUTO share              | 20.5%            |
+| AUTO accuracy (3-class) | 0.645            |
+| LOW flagged             | 577              |
+| LOW precision           | 0.196            |
+| LOW recall              | 0.048 (2339 LOW) |
++-------------------------+------------------+
+
+[eval] 4-Class Breakdown (predicted_class vs target_severity)
++----------+---------+------------+-----------+--------+-------+
+| Class    | Support | Pred Count | Precision | Recall | F1    |
++----------+---------+------------+-----------+--------+-------+
+| LOW      | 2339    | 577        | 0.196     | 0.048  | 0.078 |
+| MEDIUM   | 21887   | 18980      | 0.588     | 0.510  | 0.546 |
+| HIGH     | 24982   | 26160      | 0.553     | 0.579  | 0.565 |
+| CRITICAL | 6928    | 10419      | 0.336     | 0.505  | 0.403 |
++----------+---------+------------+-----------+--------+-------+
+
+[eval] Stage-1 3-Class Breakdown (LOW merged into MEDIUM)
++----------+---------+------------+-----------+--------+-------+
+| Class    | Support | Pred Count | Precision | Recall | F1    |
++----------+---------+------------+-----------+--------+-------+
+| MEDIUM   | 24226   | 19556      | 0.664     | 0.536  | 0.593 |
+| HIGH     | 24982   | 26161      | 0.553     | 0.579  | 0.565 |
+| CRITICAL | 6928    | 10419      | 0.336     | 0.505  | 0.403 |
++----------+---------+------------+-----------+--------+-------+
+[eval] wrote metrics -> results\scored.metrics.json
